@@ -3,10 +3,12 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import "../code/translations.js" as T
 
 KCM.SimpleKCM {
     // currentValue Qt <= 6.8'de salt-okunur; alias'a yazmak TypeError firlatir.
     // Bu yuzden duz property + currentIndex yonetimi kullaniliyor.
+    property string cfg_language
     property int cfg_countryCode
     property int cfg_cityCode
     property int cfg_districtCode
@@ -24,7 +26,9 @@ KCM.SimpleKCM {
     property alias cfg_notifyIsha: notifyIshaCheck.checked
     property alias cfg_notifyIshaMinutes: notifyIshaMinutesSpinBox.value
     property string cfg_countryName
+    property string cfg_countryNameEn
     property string cfg_cityName
+    property string cfg_cityNameEn
     property string cfg_districtName
 
     property var countries: []
@@ -34,8 +38,43 @@ KCM.SimpleKCM {
     property bool loadingCities: false
     property bool loadingDistricts: false
 
+    readonly property string uiLang: T.resolve(cfg_language, Qt.locale().name)
+
+    LayoutMirroring.enabled: uiLang === "ar"
+    LayoutMirroring.childrenInherit: true
+
     Component.onCompleted: {
         loadCountries()
+    }
+
+    onUiLangChanged: {
+        countries = localize(countries)
+        cities = localize(cities)
+        countryCombo.currentIndex = indexOfCode(countries, cfg_countryCode)
+        cityCombo.currentIndex = indexOfCode(cities, cfg_cityCode)
+    }
+
+    // Set displayName for the current language and sort alphabetically
+    function localize(list) {
+        var result = list.map(function(item) {
+            return {
+                name: item.name,
+                nameEn: item.nameEn,
+                code: item.code,
+                displayName: T.placeName(uiLang, item.name, item.nameEn)
+            }
+        })
+        var compare = T.compareNames(uiLang)
+        result.sort(function(a, b) { return compare(a.displayName, b.displayName) })
+        return result
+    }
+
+    function indexOfCode(list, code) {
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].code === code)
+                return i
+        }
+        return -1
     }
 
     function loadCountries() {
@@ -49,13 +88,13 @@ KCM.SimpleKCM {
                 if (xhr.status === 200) {
                     try {
                         var response = JSON.parse(xhr.responseText)
-                        countries = response.map(function(c) {
+                        countries = localize(response.map(function(c) {
                             return {
                                 name: c.UlkeAdi,
                                 nameEn: c.UlkeAdiEn,
                                 code: parseInt(c.UlkeID)
                             }
-                        })
+                        }))
 
                         // Set current country
                         var found = false
@@ -73,6 +112,7 @@ KCM.SimpleKCM {
                             countryCombo.currentIndex = 0
                             cfg_countryCode = countries[0].code
                             cfg_countryName = countries[0].name
+                            cfg_countryNameEn = countries[0].nameEn
                             loadCities(countries[0].code)
                         }
                     } catch (e) {
@@ -97,13 +137,13 @@ KCM.SimpleKCM {
                 if (xhr.status === 200) {
                     try {
                         var response = JSON.parse(xhr.responseText)
-                        cities = response.map(function(c) {
+                        cities = localize(response.map(function(c) {
                             return {
                                 name: c.SehirAdi,
                                 nameEn: c.SehirAdiEn,
                                 code: parseInt(c.SehirID)
                             }
-                        })
+                        }))
 
                         // Set current city
                         var found = false
@@ -121,6 +161,7 @@ KCM.SimpleKCM {
                             cityCombo.currentIndex = 0
                             cfg_cityCode = cities[0].code
                             cfg_cityName = cities[0].name
+                            cfg_cityNameEn = cities[0].nameEn
                             loadDistricts(cities[0].code)
                         }
                     } catch (e) {
@@ -179,9 +220,27 @@ KCM.SimpleKCM {
 
     Kirigami.FormLayout {
         QQC2.ComboBox {
+            id: languageCombo
+            Kirigami.FormData.label: T.tr(uiLang, "language")
+            textRole: "text"
+            valueRole: "value"
+            model: [
+                { text: T.tr(uiLang, "languageAuto"), value: "auto" },
+                { text: T.languageNames.tr, value: "tr" },
+                { text: T.languageNames.en, value: "en" },
+                { text: T.languageNames.ar, value: "ar" }
+            ]
+            // The model is rebuilt when the language changes, so restore the
+            // selection from cfg_language instead of relying on currentIndex.
+            onModelChanged: currentIndex = Math.max(0, ["auto"].concat(T.languages).indexOf(cfg_language))
+            Component.onCompleted: currentIndex = Math.max(0, ["auto"].concat(T.languages).indexOf(cfg_language))
+            onActivated: cfg_language = currentValue
+        }
+
+        QQC2.ComboBox {
             id: countryCombo
-            Kirigami.FormData.label: i18n("Ülke:")
-            textRole: "name"
+            Kirigami.FormData.label: T.tr(uiLang, "country")
+            textRole: "displayName"
             valueRole: "code"
             model: countries
             enabled: !loadingCountries && countries.length > 0
@@ -189,6 +248,7 @@ KCM.SimpleKCM {
                 if (currentIndex >= 0 && currentIndex < countries.length) {
                     var country = countries[currentIndex]
                     cfg_countryName = country.name
+                    cfg_countryNameEn = country.nameEn
                     cfg_countryCode = country.code
                     loadCities(country.code)
                 }
@@ -196,15 +256,15 @@ KCM.SimpleKCM {
         }
 
         QQC2.Label {
-            text: loadingCountries ? i18n("Ülkeler yükleniyor...") : ""
+            text: loadingCountries ? T.tr(uiLang, "loadingCountries") : ""
             visible: loadingCountries
             font.italic: true
         }
 
         QQC2.ComboBox {
             id: cityCombo
-            Kirigami.FormData.label: i18n("Şehir:")
-            textRole: "name"
+            Kirigami.FormData.label: T.tr(uiLang, "city")
+            textRole: "displayName"
             valueRole: "code"
             model: cities
             enabled: !loadingCities && cities.length > 0
@@ -212,6 +272,7 @@ KCM.SimpleKCM {
                 if (currentIndex >= 0 && currentIndex < cities.length) {
                     var city = cities[currentIndex]
                     cfg_cityName = city.name
+                    cfg_cityNameEn = city.nameEn
                     cfg_cityCode = city.code
                     loadDistricts(city.code)
                 }
@@ -219,14 +280,14 @@ KCM.SimpleKCM {
         }
 
         QQC2.Label {
-            text: loadingCities ? i18n("Şehirler yükleniyor...") : ""
+            text: loadingCities ? T.tr(uiLang, "loadingCities") : ""
             visible: loadingCities
             font.italic: true
         }
 
         QQC2.ComboBox {
             id: districtCombo
-            Kirigami.FormData.label: i18n("İlçe:")
+            Kirigami.FormData.label: T.tr(uiLang, "district")
             textRole: "name"
             valueRole: "code"
             model: districts
@@ -241,7 +302,7 @@ KCM.SimpleKCM {
         }
 
         QQC2.Label {
-            text: loadingDistricts ? i18n("İlçeler yükleniyor...") : ""
+            text: loadingDistricts ? T.tr(uiLang, "loadingDistricts") : ""
             visible: loadingDistricts
             font.italic: true
         }
@@ -256,7 +317,7 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             id: cacheDaysSpinBox
-            Kirigami.FormData.label: i18n("Önbellek günü:")
+            Kirigami.FormData.label: T.tr(uiLang, "cacheDays")
             from: 7
             to: 365
             stepSize: 1
@@ -264,7 +325,7 @@ KCM.SimpleKCM {
         }
 
         QQC2.Label {
-            text: i18n("Çevrimdışı kullanım için kaç günlük veri indirileceğini belirler. İnternet olmadan da vakitleri görebilirsiniz.")
+            text: T.tr(uiLang, "cacheHint")
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -279,12 +340,12 @@ KCM.SimpleKCM {
             Layout.fillWidth: true
         }
 
-        Kirigami.FormData.label: i18n("Bildirim ayarları:")
+        Kirigami.FormData.label: T.tr(uiLang, "notificationSettings")
 
         RowLayout {
             QQC2.CheckBox {
                 id: notifyImsakCheck
-                text: i18n("İmsak")
+                text: T.tr(uiLang, "imsak")
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
             QQC2.SpinBox {
@@ -294,7 +355,7 @@ KCM.SimpleKCM {
                 enabled: notifyImsakCheck.checked
             }
             QQC2.Label {
-                text: i18n("dk önce")
+                text: T.tr(uiLang, "minutesBefore")
                 enabled: notifyImsakCheck.checked
             }
         }
@@ -302,7 +363,7 @@ KCM.SimpleKCM {
         RowLayout {
             QQC2.CheckBox {
                 id: notifySunriseCheck
-                text: i18n("Güneş")
+                text: T.tr(uiLang, "sunrise")
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
             QQC2.SpinBox {
@@ -312,7 +373,7 @@ KCM.SimpleKCM {
                 enabled: notifySunriseCheck.checked
             }
             QQC2.Label {
-                text: i18n("dk önce")
+                text: T.tr(uiLang, "minutesBefore")
                 enabled: notifySunriseCheck.checked
             }
         }
@@ -320,7 +381,7 @@ KCM.SimpleKCM {
         RowLayout {
             QQC2.CheckBox {
                 id: notifyDhuhrCheck
-                text: i18n("Öğle")
+                text: T.tr(uiLang, "dhuhr")
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
             QQC2.SpinBox {
@@ -330,7 +391,7 @@ KCM.SimpleKCM {
                 enabled: notifyDhuhrCheck.checked
             }
             QQC2.Label {
-                text: i18n("dk önce")
+                text: T.tr(uiLang, "minutesBefore")
                 enabled: notifyDhuhrCheck.checked
             }
         }
@@ -338,7 +399,7 @@ KCM.SimpleKCM {
         RowLayout {
             QQC2.CheckBox {
                 id: notifyAsrCheck
-                text: i18n("İkindi")
+                text: T.tr(uiLang, "asr")
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
             QQC2.SpinBox {
@@ -348,7 +409,7 @@ KCM.SimpleKCM {
                 enabled: notifyAsrCheck.checked
             }
             QQC2.Label {
-                text: i18n("dk önce")
+                text: T.tr(uiLang, "minutesBefore")
                 enabled: notifyAsrCheck.checked
             }
         }
@@ -356,7 +417,7 @@ KCM.SimpleKCM {
         RowLayout {
             QQC2.CheckBox {
                 id: notifyMaghribCheck
-                text: i18n("Akşam")
+                text: T.tr(uiLang, "maghrib")
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
             QQC2.SpinBox {
@@ -366,7 +427,7 @@ KCM.SimpleKCM {
                 enabled: notifyMaghribCheck.checked
             }
             QQC2.Label {
-                text: i18n("dk önce")
+                text: T.tr(uiLang, "minutesBefore")
                 enabled: notifyMaghribCheck.checked
             }
         }
@@ -374,7 +435,7 @@ KCM.SimpleKCM {
         RowLayout {
             QQC2.CheckBox {
                 id: notifyIshaCheck
-                text: i18n("Yatsı")
+                text: T.tr(uiLang, "isha")
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
             QQC2.SpinBox {
@@ -384,7 +445,7 @@ KCM.SimpleKCM {
                 enabled: notifyIshaCheck.checked
             }
             QQC2.Label {
-                text: i18n("dk önce")
+                text: T.tr(uiLang, "minutesBefore")
                 enabled: notifyIshaCheck.checked
             }
         }
@@ -392,7 +453,7 @@ KCM.SimpleKCM {
         Kirigami.InlineMessage {
             Layout.fillWidth: true
             type: Kirigami.MessageType.Information
-            text: i18n("Namaz vakitleri T.C. Diyanet İşleri Başkanlığı verilerinden alınmaktadır. 209 ülke desteklenmektedir.")
+            text: T.tr(uiLang, "sourceInfo")
             visible: true
         }
     }

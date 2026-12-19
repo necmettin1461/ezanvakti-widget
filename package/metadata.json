@@ -13,7 +13,9 @@
         "Id": "org.kde.plasma.necm1461.prayertimes",
         "License": "GPL-3.0+",
         "Name": "Ezan Vakitleri",
-        "Version": "14.61",
+        "Name[ar]": "مواقيت الصلاة",
+        "Name[en]": "Prayer Times",
+        "Version": "14.62",
         "Website": "https://github.com/necmettin1461"
     },
     "X-Plasma-API-Minimum-Version": "6.0"

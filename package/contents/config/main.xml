@@ -6,11 +6,17 @@
   <kcfgfile name=""/>
 
   <group name="General">
+    <entry name="language" type="String">
+      <default>auto</default>
+    </entry>
     <entry name="countryCode" type="Int">
       <default>2</default>
     </entry>
     <entry name="countryName" type="String">
       <default>TÜRKİYE</default>
+    </entry>
+    <entry name="countryNameEn" type="String">
+      <default></default>
     </entry>
     <entry name="cityCode" type="Int">
       <default>539</default>
@@ -20,6 +26,9 @@
     </entry>
     <entry name="cityName" type="String">
       <default>ISTANBUL</default>
+    </entry>
+    <entry name="cityNameEn" type="String">
+      <default></default>
     </entry>
     <entry name="districtName" type="String">
       <default>İSTANBUL</default>

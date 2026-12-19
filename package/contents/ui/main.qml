@@ -4,13 +4,16 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as Plasma5Support
+import "../code/translations.js" as T
 
 PlasmoidItem {
     id: root
 
     property var prayerTimes: ({})
     property bool prayerTimesLoaded: false
-    property string nextPrayerName: "---"
+    readonly property string uiLang: T.resolve(plasmoid.configuration.language, Qt.locale().name)
+    property string nextPrayerKey: ""
+    readonly property string nextPrayerName: nextPrayerKey !== "" ? T.tr(uiLang, nextPrayerKey) : "---"
     property string nextPrayerTime: "--:--"
     property string nextPrayerRemaining: "..."
     property bool loading: false
@@ -60,7 +63,8 @@ PlasmoidItem {
     }
 
     function showNotification(message) {
-        var cmd = "notify-send -a 'Ezan Vakitleri' -i clock '" + message + "'"
+        var quote = function(str) { return "'" + str.replace(/'/g, "'\\''") + "'" }
+        var cmd = "notify-send -a " + quote(T.tr(uiLang, "title")) + " -i clock " + quote(message)
         executable.connectSource(cmd)
     }
 
@@ -252,16 +256,16 @@ PlasmoidItem {
                             if (todayData) {
                                 setPrayerTimesFromData(todayData)
                             } else {
-                                errorMessage = "Bugünün vakti bulunamadı"
+                                errorMessage = T.tr(uiLang, "errTodayNotFound")
                             }
                         } else {
-                            errorMessage = "Veri alınamadı"
+                            errorMessage = T.tr(uiLang, "errNoData")
                         }
                     } catch (e) {
-                        errorMessage = "Veri işlenirken hata: " + e
+                        errorMessage = T.tr(uiLang, "errParse", e)
                     }
                 } else {
-                    errorMessage = "Bağlantı hatası: " + xhr.status
+                    errorMessage = T.tr(uiLang, "errConnection", xhr.status)
                 }
             }
         }
@@ -308,12 +312,12 @@ PlasmoidItem {
         root.currentSeconds = currentSeconds
 
         var prayerOrder = [
-            {key: 'imsak', name: 'İmsak'},
-            {key: 'sunrise', name: 'Güneş'},
-            {key: 'dhuhr', name: 'Öğle'},
-            {key: 'asr', name: 'İkindi'},
-            {key: 'maghrib', name: 'Akşam'},
-            {key: 'isha', name: 'Yatsı'}
+            {key: 'imsak'},
+            {key: 'sunrise'},
+            {key: 'dhuhr'},
+            {key: 'asr'},
+            {key: 'maghrib'},
+            {key: 'isha'}
         ]
 
         for (var i = 0; i < prayerOrder.length; i++) {
@@ -335,11 +339,11 @@ PlasmoidItem {
                     var remainingText = hoursStr + ":" + minsStr + ":" + secsStr
 
                     // Check if prayer changed (reset notification flag)
-                    if (nextPrayerName !== prayer.name) {
+                    if (nextPrayerKey !== prayer.key) {
                         notificationSent = false
                     }
 
-                    nextPrayerName = prayer.name
+                    nextPrayerKey = prayer.key
                     nextPrayerTime = prayerTimes[prayer.key]
                     nextPrayerRemaining = remainingText
                     updateTrigger++
@@ -374,7 +378,7 @@ PlasmoidItem {
                     }
 
                     if (!notificationSent && notifyEnabled && hours === 0 && mins < notificationMinutes) {
-                        var message = "KARDEŞİM ÖNCE NAMAZ! " + prayer.name + " vakti için " + mins + " dk kaldı!"
+                        var message = T.tr(uiLang, "notification", T.tr(uiLang, prayer.key), mins)
                         showNotification(message)
                         notificationSent = true
                     }
@@ -385,7 +389,7 @@ PlasmoidItem {
         }
 
         // Next prayer is tomorrow's Imsak
-        nextPrayerName = 'İmsak'
+        nextPrayerKey = 'imsak'
         nextPrayerTime = prayerTimes.imsak || "--:--"
 
         // Calculate time until tomorrow's Imsak
@@ -443,6 +447,9 @@ PlasmoidItem {
     }
 
     fullRepresentation: Item {
+        LayoutMirroring.enabled: uiLang === "ar"
+        LayoutMirroring.childrenInherit: true
+
         Layout.preferredWidth: Kirigami.Units.gridUnit * 20
         Layout.preferredHeight: Kirigami.Units.gridUnit * 15
 
@@ -466,14 +473,16 @@ PlasmoidItem {
                     spacing: 0
 
                     Text {
-                        text: "Namaz Vakitleri"
+                        text: T.tr(uiLang, "title")
                         font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.3
                         font.bold: true
                         color: textPrimaryColor
                     }
 
                     Text {
-                        text: plasmoid.configuration.countryName + " - " + plasmoid.configuration.cityName + " / " + plasmoid.configuration.districtName
+                        text: T.placeName(uiLang, plasmoid.configuration.countryName, plasmoid.configuration.countryNameEn) + " - "
+                              + T.placeName(uiLang, plasmoid.configuration.cityName, plasmoid.configuration.cityNameEn) + " / "
+                              + plasmoid.configuration.districtName
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                         color: textSecondaryColor
                     }
@@ -514,7 +523,7 @@ PlasmoidItem {
                         spacing: Kirigami.Units.smallSpacing
 
                         Text {
-                            text: "⏰ Bir Sonraki Vakit"
+                            text: T.tr(uiLang, "nextPrayer")
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                             color: textSecondaryColor
                         }
@@ -561,51 +570,57 @@ PlasmoidItem {
                 columnSpacing: Kirigami.Units.largeSpacing
 
                 PrayerTimeItem {
-                    name: "İmsak"
+                    prayerKey: "imsak"
+                    name: T.tr(uiLang, "imsak")
                     time: prayerTimes.imsak || "---"
                     prayerSeconds: root.timeStringToSeconds(prayerTimes.imsak)
                     currentSeconds: root.currentSeconds
-                    isNext: nextPrayerName === "İmsak"
+                    isNext: nextPrayerKey === "imsak"
                 }
 
                 PrayerTimeItem {
-                    name: "Güneş"
+                    prayerKey: "sunrise"
+                    name: T.tr(uiLang, "sunrise")
                     time: prayerTimes.sunrise || "---"
                     prayerSeconds: root.timeStringToSeconds(prayerTimes.sunrise)
                     currentSeconds: root.currentSeconds
-                    isNext: nextPrayerName === "Güneş"
+                    isNext: nextPrayerKey === "sunrise"
                 }
 
                 PrayerTimeItem {
-                    name: "Öğle"
+                    prayerKey: "dhuhr"
+                    name: T.tr(uiLang, "dhuhr")
                     time: prayerTimes.dhuhr || "---"
                     prayerSeconds: root.timeStringToSeconds(prayerTimes.dhuhr)
                     currentSeconds: root.currentSeconds
-                    isNext: nextPrayerName === "Öğle"
+                    isNext: nextPrayerKey === "dhuhr"
                 }
 
                 PrayerTimeItem {
-                    name: "İkindi"
+                    prayerKey: "asr"
+                    name: T.tr(uiLang, "asr")
                     time: prayerTimes.asr || "---"
                     prayerSeconds: root.timeStringToSeconds(prayerTimes.asr)
                     currentSeconds: root.currentSeconds
-                    isNext: nextPrayerName === "İkindi"
+                    isNext: nextPrayerKey === "asr"
                 }
 
                 PrayerTimeItem {
-                    name: "Akşam"
+                    prayerKey: "maghrib"
+                    name: T.tr(uiLang, "maghrib")
                     time: prayerTimes.maghrib || "---"
                     prayerSeconds: root.timeStringToSeconds(prayerTimes.maghrib)
                     currentSeconds: root.currentSeconds
-                    isNext: nextPrayerName === "Akşam"
+                    isNext: nextPrayerKey === "maghrib"
                 }
 
                 PrayerTimeItem {
-                    name: "Yatsı"
+                    prayerKey: "isha"
+                    name: T.tr(uiLang, "isha")
                     time: prayerTimes.isha || "---"
                     prayerSeconds: root.timeStringToSeconds(prayerTimes.isha)
                     currentSeconds: root.currentSeconds
-                    isNext: nextPrayerName === "Yatsı"
+                    isNext: nextPrayerKey === "isha"
                 }
             }
 

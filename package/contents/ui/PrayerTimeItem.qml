@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 Rectangle {
+    property string prayerKey: ""
     property string name: ""
     property string time: ""
     property int prayerSeconds: -1
@@ -31,12 +32,12 @@ Rectangle {
     property string iconText: ""
     readonly property bool isPast: prayerSeconds > -1 && currentSeconds > 0 && prayerSeconds < currentSeconds
     readonly property string computedIcon: iconText !== "" ? iconText :
-        (name === "İmsak" ? "🌙" :
-        name === "Güneş" ? "🌅" :
-        name === "Öğle" ? "☀️" :
-        name === "İkindi" ? "🌤️" :
-        name === "Akşam" ? "🌇" :
-        name === "Yatsı" ? "🌌" : "🕌")
+        (prayerKey === "imsak" ? "🌙" :
+        prayerKey === "sunrise" ? "🌅" :
+        prayerKey === "dhuhr" ? "☀️" :
+        prayerKey === "asr" ? "🌤️" :
+        prayerKey === "maghrib" ? "🌇" :
+        prayerKey === "isha" ? "🌌" : "🕌")
 
     Layout.fillWidth: true
     Layout.preferredHeight: Kirigami.Units.gridUnit * 2
